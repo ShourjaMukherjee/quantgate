@@ -11,3 +11,15 @@ Surprises, failures and decisions from real runs. M3, 16 GB.
 - 2026-12-23: Training memory, run 1 (23 samples, from minute 4): peak phys_footprint 8.0 GB (the most the process held at once), typical 6.6 GB (varies with batch length, 4.3 to 8.0), RSS 0.7 GB (MLX's Metal buffers are mostly not counted in RSS, so RSS understates use by about 6 GB), swap 3.3 to 3.6 GB (system-wide, so not all ours), free memory down to 22%. This mlx-lm version printed no "Peak mem" line in its training output. Data: `results/train_memory_qwen3-1.7b_run1_partial.csv`.
 - 2026-12-23: `/usr/bin/time -l uv run ...` reported a 0.08 GB peak footprint for the 8 GB training: it measures the wrapper, not the grandchild. Sample the process tree.
 - 2026-12-23: Speed, run 1: about 40 target tokens/s (masked loss counts only the JSON), roughly 8 s per iteration, so 600 iterations is about 80 min plus validation (the first one took 99 s).
+
+## First pass: 300 iterations, F16 / Q4_K_M / Q2_K, first 200 test notes
+
+- 2026-12-23: Training, 300 iterations: 43.7 min wall, 7.2 it/min, train loss 0.188 (it 10) to 0.007, valid loss 0.666, 0.030, 0.007, 0.003 (it 1, 100, 200, 300). Data is synthetic and templated, so the valid split shares its phrasings with train.
+- 2026-12-23: Training memory: peak phys_footprint 8.3 GB, typical 6.1 GB, swinging 4 to 8 GB with batch length; RSS about 0.9 GB. Free memory fell to 15%, under the 25% floor we set (accepted for training). Plot: `results/train_memory_qwen3-1.7b.png`.
+- 2026-12-23: The voice UI (not ours) was up when training started and gone by the end. Swap fell from 6.6 to 2.8 GB in the first 2 min, probably its exit. Early training timings may be noisy; it was not running at the start or end of any of the three 200-note runs.
+- 2026-12-23: The fuse finished between two 10 s memory samples, so its memory is unmeasured.
+- 2026-12-23: Exact match on 200 notes: F16 72.5%, Q4_K_M 72.0%, Q2_K 0.0% (base model: about 21% on 100 notes).
+- 2026-12-23: Valid loss 0.003 but 72.5% on test: the generator holds phrasings out of train. All ventilator misses checked are "ETT in place, on PRVC" (0 times in train, 17 misses of 18 occurrences at most), and 10 of 10 code_status misses with a matching line read "Do not intubate; CPR acceptable" (predicted full). A valid split drawn from train cannot see this.
+- 2026-12-23: unit_convert is the worst slice (48.6%). The model learned to convert Fahrenheit but not to compute it: 12 of 47 F notes give a wrong Celsius number, median 0.6 C off. Do arithmetic in code, not in the model.
+- 2026-12-23: Q4_K_M is the same accuracy as F16 (7 broke, 6 fixed, p=1) at 1.11 vs 3.45 GB, 2.5 vs 5.2 GB peak and 57 vs 23 tok/s. The gate still says BLOCK: with 200 notes the 95% CI allows a 4.0 point drop and the limit is 3.0. The test set is too small for the threshold, not the model worse.
+- 2026-12-23: Q2_K: 100% schema valid, 0% exact, medication names like "iv". Constrained decoding hides a broken model from any check that only parses JSON. Why it collapses this hard is not yet verified.
