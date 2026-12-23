@@ -9,7 +9,7 @@ Files:
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 DIAGNOSES = [
     "sepsis", "pneumonia", "ards", "acute kidney injury", "diabetic ketoacidosis",
@@ -54,9 +54,10 @@ class Medication(_Strict):
 class Extraction(_Strict):
     age: int
     sex: Literal["M", "F"]
-    diagnoses: list[Diagnosis]  # affirmed, current, of the patient
+    # max_length stops a constrained decoder from repeating one item until the token cap
+    diagnoses: list[Diagnosis] = Field(max_length=6)  # affirmed, current, of the patient
     vitals: Vitals
-    medications: list[Medication]
+    medications: list[Medication] = Field(max_length=8)
     on_ventilator: bool
     on_vasopressor: bool
     code_status: Literal["full", "dnr", "dni", "dnr_dni"]

@@ -1,0 +1,8 @@
+# Rates are fractions (0.03 = 3 points). Rules on drops/increases need a --baseline score.
+min_schema_valid: 0.98           # downstream code parses the output
+max_exact_match_drop: 0.03       # checked against the upper end of the 95% CI of the drop
+max_slice_drop: 0.10             # point estimate; a flat average can hide one broken slice
+min_slice_n: 30                  # smaller slices are too noisy to block on
+max_critical_error_increase: 0.02  # wrong meds, diagnoses or code status
+max_total_p95_s: 10.0
+max_peak_memory_gb: 8.0          # half of a 16 GB machine

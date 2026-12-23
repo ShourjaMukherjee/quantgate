@@ -1,0 +1,9 @@
+# One entry per ladder step; files come from scripts/fetch_models.py.
+variants:
+  - {name: qwen3-1.7b-bf16, file: models/Qwen3-1.7B-BF16.gguf, constrained: true}
+  - {name: qwen3-1.7b-q8_0, file: models/Qwen3-1.7B-Q8_0.gguf, constrained: true}
+  - {name: qwen3-1.7b-q6_k, file: models/Qwen3-1.7B-Q6_K.gguf, constrained: true}
+  - {name: qwen3-1.7b-q5_k_m, file: models/Qwen3-1.7B-Q5_K_M.gguf, constrained: true}
+  - {name: qwen3-1.7b-q4_k_m, file: models/Qwen3-1.7B-Q4_K_M.gguf, constrained: true}
+  - {name: qwen3-1.7b-q3_k_m, file: models/Qwen3-1.7B-Q3_K_M.gguf, constrained: true}
+  - {name: qwen3-1.7b-q2_k, file: models/Qwen3-1.7B-Q2_K.gguf, constrained: true}

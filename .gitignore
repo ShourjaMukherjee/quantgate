@@ -9,3 +9,4 @@ data/*.jsonl
 results/*/preds.jsonl
 .DS_Store
 .env
+third_party/
