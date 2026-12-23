@@ -111,10 +111,12 @@ def peak_footprint(pid: int) -> int:
     return info[2 + 28]
 
 
-def server_command(model: Path, port: int) -> list[str]:
+def server_command(model: Path, port: int, lora: Path | None = None) -> list[str]:
     return [
         "llama-server",
         *("--model", str(model)),
+        # Applied at run time on top of the quantized weights, not merged into them.
+        *(("--lora", str(lora)) if lora else ()),
         *("--host", "127.0.0.1", "--port", str(port)),
         *("--gpu-layers", "all", "--fit", "off"),
         *("--ctx-size", str(CTX_SIZE), "--parallel", "1"),
@@ -128,13 +130,13 @@ def server_command(model: Path, port: int) -> list[str]:
 
 
 @contextmanager
-def server(model: Path) -> Iterator[tuple[httpx.Client, int]]:
+def server(model: Path, lora: Path | None = None) -> Iterator[tuple[httpx.Client, int]]:
     """Start llama-server on a free port; yield a client and the server pid."""
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     with tempfile.TemporaryFile("w+") as log:
-        process = subprocess.Popen(server_command(model, port), stdout=log, stderr=log)
+        process = subprocess.Popen(server_command(model, port, lora), stdout=log, stderr=log)
         url = f"http://127.0.0.1:{port}"
         try:
             with httpx.Client(base_url=url, timeout=600, trust_env=False) as client:
@@ -200,7 +202,12 @@ def load_partial(directory: Path, key: dict, ids: set[str]) -> tuple[dict, list[
 
 
 def run(
-    variant: str, model: Path, examples: list[Example], constrained: bool, out: Path
+    variant: str,
+    model: Path,
+    examples: list[Example],
+    constrained: bool,
+    out: Path,
+    lora: Path | None = None,
 ) -> RunMeta:
     """Predict every example, skipping those an interrupted run already wrote."""
     directory = out / variant
@@ -213,6 +220,8 @@ def run(
         "mtime": stat.st_mtime,
         "constrained": constrained,
     }
+    if lora:
+        key["lora"] = [str(lora), lora.stat().st_size, lora.stat().st_mtime]
     state, kept = load_partial(directory, key, {e.id for e in examples})
     done = {json.loads(line)["id"] for line in kept}
     todo = [e for e in examples if e.id not in done]
@@ -220,7 +229,7 @@ def run(
     if todo:
         state["segments"] += 1
         before = state["wall_s"]
-        with server(model) as (client, pid), (directory / "preds.jsonl").open("a") as preds:
+        with server(model, lora) as (client, pid), (directory / "preds.jsonl").open("a") as preds:
             complete(client, WARMUP_NOTE, constrained)
             start = time.perf_counter()
             for example in todo:
@@ -237,13 +246,13 @@ def run(
         variant=variant,
         backend="llama.cpp",
         model_path=str(model),
-        model_bytes=stat.st_size,
+        model_bytes=stat.st_size + (lora.stat().st_size if lora else 0),
         constrained=constrained,
         peak_rss_bytes=state["peak"],
         n_examples=len(examples),
         wall_s=state["wall_s"],
         notes=(
-            f"{resumed}peak_rss_bytes is macOS lifetime-max phys_footprint (not RSS), "
+            f"{resumed}{f'lora {lora}, counted in model_bytes; ' if lora else ''}peak_rss_bytes is macOS lifetime-max phys_footprint (not RSS), "
             f"load-mode none; ctx {CTX_SIZE}, max_tokens {MAX_TOKENS}, "
             f"truncated {state['truncated']}; "
             f"thinking off (--reasoning off); llama.cpp {llama_version()}"
@@ -259,6 +268,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--model", required=True, type=Path)
     ap.add_argument("--data", required=True, type=Path)
     ap.add_argument("--no-constrain", action="store_true", help="send no JSON schema")
+    ap.add_argument("--lora", type=Path, help="GGUF adapter applied on top of --model")
     ap.add_argument("--limit", type=int)
     ap.add_argument("--out", type=Path, default=Path("results"))
     args = ap.parse_args(argv)
@@ -266,7 +276,7 @@ def main(argv: list[str] | None = None) -> None:
         ap.error(f"model not found: {args.model}")
     lines = [line for line in args.data.read_text().splitlines() if line.strip()]
     examples = [Example.model_validate_json(line) for line in lines[: args.limit]]
-    meta = run(args.variant, args.model, examples, not args.no_constrain, args.out)
+    meta = run(args.variant, args.model, examples, not args.no_constrain, args.out, args.lora)
     print(
         f"{meta.variant}: {meta.n_examples} examples in {meta.wall_s:.1f}s, "
         f"peak {meta.peak_rss_bytes / 1e9:.2f} GB"

@@ -107,7 +107,7 @@ def test_run_resumes_after_interrupt(tmp_path, monkeypatch):
     asked = []
 
     @contextmanager
-    def fake_server(model):
+    def fake_server(model, lora=None):
         yield None, 0
 
     def fake_complete(client, note, constrained):

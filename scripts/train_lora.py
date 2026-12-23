@@ -249,6 +249,7 @@ def main() -> None:
     p.add_argument("--valid-frac", type=float, default=0.1)
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--resume", action="store_true", help="continue from the newest checkpoint")
+    p.add_argument("--no-fuse", action="store_true", help="keep the adapter separate")
     args = p.parse_args()
     args.model = args.model or MODELS[args.size]
     args.name = args.name or f"qwen3-{args.size}"
@@ -262,6 +263,9 @@ def main() -> None:
         signal.signal(signum, interrupt)
     adapter.mkdir(parents=True, exist_ok=True)
     train(args, adapter)
+    if args.no_fuse:
+        print(f"adapter: {adapter}")
+        return
     marker = fused / ".done"
     weights = adapter / "adapters.safetensors"
     if marker.exists() and marker.stat().st_mtime > weights.stat().st_mtime:
