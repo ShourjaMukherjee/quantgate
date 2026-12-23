@@ -1,0 +1,11 @@
+{
+  "variant": "ft-iq2_m-imat-domain",
+  "backend": "llama.cpp",
+  "model_path": "models/qwen3-1.7b-gguf/qwen3-1.7b-iq2_m-imat-domain.gguf",
+  "model_bytes": 695187776,
+  "constrained": true,
+  "peak_rss_bytes": 2036238592,
+  "n_examples": 200,
+  "wall_s": 509.3295274580014,
+  "notes": "peak_rss_bytes is macOS lifetime-max phys_footprint (not RSS), load-mode none; ctx 8192, max_tokens 1024, truncated 0; thinking off (--reasoning off); llama.cpp version: 1.2.0 (build 13368, commit 7b923e60a)"
+}

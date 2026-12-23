@@ -25,3 +25,15 @@ Surprises, failures and decisions from real runs. M3, 16 GB.
 - 2026-12-23: Q2_K: 100% schema valid, 0% exact, medication names like "iv". Constrained decoding hides a broken model from any check that only parses JSON. Why it collapses this hard is not yet verified.
 - 2026-12-24: Q3_K_M on the same 200 notes: 49.5% exact (F16 72.5%), 55 broke, 9 fixed, delta -23.0 points, CI [-30.5, -15.5], McNemar p=3.5e-9. Critical errors 27.0% vs 9.0%. Field accuracy only fell from 97.5% to 94.2%: a few wrong fields per note are enough to sink exact match. The cliff starts between 4-bit and 3-bit.
 - 2026-12-24: Q3_K_M saves 0.17 GB of file and 0.16 GB of peak memory over Q4_K_M and is not faster (52 vs 57 tok/s). Slices fall unevenly: abbreviation -39.5 points, long_input -34.2, unit_convert -5.4, stale_value -7.9. No imatrix was used for any variant yet.
+
+## Can 2-bit be saved? (imatrix and IQ formats, same 200 notes)
+
+- 2026-12-24: Read the Q2_K outputs properly. 0% is real, no single field causes it: 185 of 200 notes list six diagnoses (the schema cap), the ventilator flag is true on 125 of 146 notes where it should be false, age equals the heart rate 45 times.
+- 2026-12-24: "Q2_K" is 3.62 bits per weight, not 2. Embeddings stay Q6_K (they are tied to the output head), attn_v / attn_output / ffn_down are Q3_K, only attn_q / attn_k / ffn_up / ffn_gate are really Q2_K.
+- 2026-12-24: None of the first files used an importance matrix. `llama-imatrix` on 100 chunks of 512 tokens of training notes: 107 s. Q2_K with it: 0% -> 35.0% exact, field accuracy 46.6% -> 92.0%, same file size. The six-diagnosis padding drops from 185 notes to 7.
+- 2026-12-24: Calibration text matters: Q2_K with an imatrix from WikiText gets 22.5%, from my own notes 35.0%.
+- 2026-12-24: IQ3_XXS + imatrix: 44.0% at 0.75 GB (3.51 bpw), better and smaller than Q2_K. IQ2_M + imatrix: 8.5% at 0.70 GB (3.23 bpw). So the real floor for this model is somewhere around 3.5 bpw.
+- 2026-12-24: Q3_K_M + imatrix: 49.5% -> 57.0%, critical errors 27.0% -> 11.0%. Helps, still 15 points under F16. Its unit_convert slice got worse (43.2% -> 24.3%), not explained.
+- 2026-12-24: What stays broken at 2-bit after the imatrix: abbreviation notes score 0% (medications wrong on 29 of 38: "Lovenox" dropped, "meropenom", wrong drug for a brand name) and temp_c is left null 32 times.
+- 2026-12-24: My zsh loop used `set -- $V` to split "Q2_K generic"; zsh does not word-split, both quantize calls failed, 25 minutes of nothing. Used a function with two arguments.
+- 2026-12-24: Not tried: a LoRA trained on the frozen 2-bit weights, and Qwen3-0.6B at Q8_0 (same file size as 1.7B Q2_K).
