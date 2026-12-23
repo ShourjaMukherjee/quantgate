@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+models/
+adapters/
+data/*.jsonl
+results/*/preds.jsonl
+.DS_Store
+.env
