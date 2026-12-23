@@ -1,4 +1,5 @@
 import json
+from contextlib import contextmanager
 from itertools import count
 from pathlib import Path
 
@@ -6,7 +7,7 @@ import httpx
 import pytest
 
 from quantgate import runner
-from quantgate.schema import Extraction
+from quantgate.schema import Example, Extraction
 
 MODEL = Path(__file__).resolve().parents[1] / "models" / "Qwen3-1.7B-Q4_K_M.gguf"
 USAGE = {"prompt_tokens": 800, "completion_tokens": 2}
@@ -100,3 +101,45 @@ def test_real_server_returns_schema_valid_json():
         result = runner.complete(client, runner.WARMUP_NOTE, constrained=True)
         assert runner.peak_footprint(pid) > MODEL.stat().st_size
     Extraction.model_validate_json(result["raw"])
+
+
+def test_run_resumes_after_interrupt(tmp_path, monkeypatch):
+    asked = []
+
+    @contextmanager
+    def fake_server(model):
+        yield None, 0
+
+    def fake_complete(client, note, constrained):
+        if note == "c" and "c" not in asked:
+            asked.append(note)
+            raise KeyboardInterrupt
+        asked.append(note)
+        keys = {"raw": "{}", "ttft_s": 0.1, "total_s": 0.2, "finish_reason": "stop"}
+        return {**keys, "prompt_tokens": 1, "completion_tokens": 1}
+
+    monkeypatch.setattr(runner, "server", fake_server)
+    monkeypatch.setattr(runner, "complete", fake_complete)
+    monkeypatch.setattr(runner, "peak_footprint", lambda pid: 100)
+    monkeypatch.setattr(runner, "llama_version", lambda: "test")
+    model = tmp_path / "m.gguf"
+    model.write_bytes(b"x")
+    gold = Extraction.model_validate(
+        {
+            "age": 1, "sex": "F", "diagnoses": [], "medications": [], "code_status": "full",
+            "vitals": dict.fromkeys(["hr", "sbp", "dbp", "rr", "spo2", "temp_c"]),
+            "on_ventilator": False, "on_vasopressor": False,
+        }
+    )  # fmt: skip
+    examples = [Example(id=n, note=n, gold=gold, slices=["plain"]) for n in "abcd"]
+    preds = tmp_path / "v" / "preds.jsonl"
+
+    with pytest.raises(KeyboardInterrupt):
+        runner.run("v", model, examples, True, tmp_path)
+    preds.write_text(preds.read_text() + '{"id": "c", "ra')  # torn write
+    asked[:] = ["c"]
+    meta = runner.run("v", model, examples, True, tmp_path)
+
+    assert asked[1:] == [runner.WARMUP_NOTE, "c", "d"]
+    assert [json.loads(line)["id"] for line in preds.read_text().splitlines()] == list("abcd")
+    assert meta.n_examples == 4 and "resumed, 2 segments" in meta.notes

@@ -78,6 +78,31 @@ def _slice_table(runs: list[dict]) -> str:
     return _table(["variant", *names], rows)
 
 
+def _latency_table(runs: list[dict]) -> str:
+    timed = [r for r in runs if r.get("latency_n")]
+    if not timed:
+        return ""
+    header = ["variant", "n", "TTFT p50 s", "total p95 s", "tok/s", "peak mem GB"]
+    rows = []
+    for r in timed:
+        lat = r["latency"]
+        rows.append(
+            [
+                r["variant"],
+                str(r["latency_n"]),
+                _num(lat["ttft_p50_s"], ".2f"),
+                _num(lat["total_p95_s"], ".2f"),
+                _num(lat["tokens_per_s"], ".1f"),
+                f"{lat['peak_rss_bytes'] / 1e9:.2f}",
+            ]
+        )
+    return (
+        "\n\n## Latency (each variant alone, first n test notes)\n\n"
+        "Timing columns here and in the main table come from this pass. Accuracy runs that ran "
+        "in parallel have no valid timings.\n\n" + _table(header, rows)
+    )
+
+
 def _plot(runs: list[dict], path: Path) -> None:
     fig, axes = plt.subplots(1, 2, figsize=(11, 4.5), sharey=True, facecolor=SURFACE)
     panels = [
@@ -128,6 +153,7 @@ def main(argv: list[str] | None = None) -> int:
         + _table(HEADER, [_row(r, rules) for r in runs])
         + "\n\n## Exact match by slice (n)\n\n"
         + _slice_table(runs)
+        + _latency_table(runs)
         + f"\n\n![Pareto]({os.path.relpath(plot, args.out.parent)})\n"
     )
     print(f"wrote {args.out} and {plot} ({len(runs)} variants)")

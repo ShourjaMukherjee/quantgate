@@ -63,10 +63,13 @@ def main() -> None:
     p.add_argument("--llama-cpp", type=Path, default=ROOT / "third_party/llama.cpp")
     p.add_argument("--ctx", type=int, default=512, help="imatrix chunk size in tokens")
     p.add_argument("--chunks", type=int, default=100, help="imatrix chunks per corpus")
+    p.add_argument("--sanity", action="store_true", help="only F16 and Q4_K_M")
     args = p.parse_args()
     name = args.name or args.model.resolve().name.removesuffix("-fused")
     out = args.out or ROOT / "models" / f"{name}-gguf"
-    missing = [c for c in CORPORA if not (args.calibration / f"{c}.txt").exists()]
+    ladder = ["Q4_K_M"] if args.sanity else LADDER
+    corpora = [] if args.sanity else CORPORA
+    missing = [c for c in corpora if not (args.calibration / f"{c}.txt").exists()]
     if missing:
         p.error(f"no {missing} text in {args.calibration}; run make_calibration.py")
     out.mkdir(parents=True, exist_ok=True)
@@ -82,11 +85,11 @@ def main() -> None:
         [*uv, "python", converter, args.model, "--outtype", "f16", "--outfile", OUT],
     )
 
-    for qtype in LADDER:
+    for qtype in ladder:
         target = out / f"{name}-{qtype.lower()}.gguf"
         build(target, [f16], ["llama-quantize", f16, OUT, qtype])
 
-    for corpus in CORPORA:
+    for corpus in corpora:
         text = args.calibration / f"{corpus}.txt"
         imatrix = out / f"{name}-imatrix-{corpus}.gguf"
         build(

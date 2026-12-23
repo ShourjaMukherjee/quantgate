@@ -173,36 +173,79 @@ def llama_version() -> str:
     return next((line for line in lines if line.startswith("version:")), "version: unknown")
 
 
+def write_atomic(path: Path, text: str) -> None:
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(text)
+    tmp.replace(path)
+
+
+def load_partial(directory: Path, key: dict, ids: set[str]) -> tuple[dict, list[str]]:
+    """Progress of an interrupted run of the same model and settings, else a fresh start."""
+    state = {"key": key, "wall_s": 0.0, "peak": 0, "truncated": 0, "segments": 0}
+    preds, saved = directory / "preds.jsonl", directory / "progress.json"
+    if not (preds.exists() and saved.exists()):
+        return state, []
+    old = json.loads(saved.read_text())
+    if old["key"] != key:
+        return state, []
+    kept = []
+    for line in preds.read_text().splitlines():
+        try:
+            prediction = Prediction.model_validate_json(line)
+        except ValueError:  # the line a kill cut short
+            continue
+        if prediction.id in ids:
+            kept.append(line)
+    return old, kept
+
+
 def run(
     variant: str, model: Path, examples: list[Example], constrained: bool, out: Path
 ) -> RunMeta:
+    """Predict every example, skipping those an interrupted run already wrote."""
     directory = out / variant
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "run.json").unlink(missing_ok=True)
-    truncated = 0
-    with server(model) as (client, pid), (directory / "preds.jsonl").open("w") as preds:
-        complete(client, WARMUP_NOTE, constrained)
-        start = time.perf_counter()
-        for example in examples:
-            result = complete(client, example.note, constrained)
-            truncated += result.pop("finish_reason") == "length"
-            prediction = Prediction(id=example.id, parsed=parse_object(result["raw"]), **result)
-            preds.write(prediction.model_dump_json() + "\n")
-            preds.flush()
-        wall = time.perf_counter() - start
-        peak = peak_footprint(pid)
+    stat = model.stat()
+    key = {
+        "model": str(model),
+        "bytes": stat.st_size,
+        "mtime": stat.st_mtime,
+        "constrained": constrained,
+    }
+    state, kept = load_partial(directory, key, {e.id for e in examples})
+    done = {json.loads(line)["id"] for line in kept}
+    todo = [e for e in examples if e.id not in done]
+    write_atomic(directory / "preds.jsonl", "".join(line + "\n" for line in kept))
+    if todo:
+        state["segments"] += 1
+        before = state["wall_s"]
+        with server(model) as (client, pid), (directory / "preds.jsonl").open("a") as preds:
+            complete(client, WARMUP_NOTE, constrained)
+            start = time.perf_counter()
+            for example in todo:
+                result = complete(client, example.note, constrained)
+                state["truncated"] += result.pop("finish_reason") == "length"
+                prediction = Prediction(id=example.id, parsed=parse_object(result["raw"]), **result)
+                preds.write(prediction.model_dump_json() + "\n")
+                preds.flush()
+                state["wall_s"] = before + time.perf_counter() - start
+                state["peak"] = max(state["peak"], peak_footprint(pid))
+                write_atomic(directory / "progress.json", json.dumps(state))
+    resumed = f"resumed, {state['segments']} segments; " if state["segments"] > 1 else ""
     meta = RunMeta(
         variant=variant,
         backend="llama.cpp",
         model_path=str(model),
-        model_bytes=model.stat().st_size,
+        model_bytes=stat.st_size,
         constrained=constrained,
-        peak_rss_bytes=peak,
+        peak_rss_bytes=state["peak"],
         n_examples=len(examples),
-        wall_s=wall,
+        wall_s=state["wall_s"],
         notes=(
-            "peak_rss_bytes is macOS lifetime-max phys_footprint (not RSS), load-mode none; "
-            f"ctx {CTX_SIZE}, max_tokens {MAX_TOKENS}, truncated {truncated}; "
+            f"{resumed}peak_rss_bytes is macOS lifetime-max phys_footprint (not RSS), "
+            f"load-mode none; ctx {CTX_SIZE}, max_tokens {MAX_TOKENS}, "
+            f"truncated {state['truncated']}; "
             f"thinking off (--reasoning off); llama.cpp {llama_version()}"
         ),
     )

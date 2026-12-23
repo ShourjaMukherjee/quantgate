@@ -236,6 +236,16 @@ def score_run(data: Path, run: Path, baseline: Path | None = None) -> dict:
     meta = RunMeta.model_validate_json((run / "run.json").read_text())
     preds = _load_run(run, examples)
     rows = _score_all(examples, preds)
+    # Timings from a parallel run are not valid; a solo pass in <results>/latency/ replaces them.
+    solo = run.parent / "latency" / run.name
+    latency_n = None
+    if (solo / "run.json").exists():
+        timed = list(_load_run(solo, examples).values())
+        solo_meta = RunMeta.model_validate_json((solo / "run.json").read_text())
+        latency = {**_latency(timed), "peak_rss_bytes": solo_meta.peak_rss_bytes}
+        latency_n = len(timed)
+    else:
+        latency = _latency([] if "parallel run" in meta.notes else list(preds.values()))
     scores = {
         "variant": meta.variant,
         "backend": meta.backend,
@@ -249,7 +259,8 @@ def score_run(data: Path, run: Path, baseline: Path | None = None) -> dict:
         "slices": {
             name: _aggregate([rows[i] for i in ids]) for name, ids in _by_slice(examples).items()
         },
-        "latency": _latency(list(preds.values())),
+        "latency": latency,
+        "latency_n": latency_n,
         "per_example": {i: r["exact_match"] for i, r in rows.items()},
         "baseline": None,
     }

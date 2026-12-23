@@ -6,7 +6,8 @@ __pycache__/
 models/
 adapters/
 data/*.jsonl
-results/*/preds.jsonl
+results/**/preds.jsonl
+results/**/progress.json
 .DS_Store
 .env
 third_party/

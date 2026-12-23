@@ -2,6 +2,18 @@
 
 Run from the repo root. `data/train.jsonl` must exist.
 
+The whole 1.7B pipeline (train, export, ladder, latency pass, report). Finished steps are skipped:
+
+```sh
+uv run python scripts/run_pipeline.py             # --dry-run shows what is left
+```
+
+Pause with Ctrl-C or `kill <pid>`; run the same command to resume. Training loses at most 50
+iterations, a ladder run at most one note. Ladder runs that shared the machine carry no timings;
+the latency pass measures each variant alone. `scripts/sample_memory.py` records memory to CSV.
+
+Single steps:
+
 ```sh
 M="uv run --with mlx-lm==0.32.2"
 $M python scripts/train_lora.py                  # Qwen3-4B; --size 1.7b for the small one
@@ -30,6 +42,10 @@ Disk: ~45 GB (4B), ~20 GB (1.7B). Out of memory: `--num-layers 4`. Longest examp
   `enable_thinking=False`), or the prompt differs from training. 4B-2507 has no think block.
 - **Tokenizer files.** mlx-lm saves with transformers 5, the converter pins 4.57.6. `train_lora.py`
   copies the base tokenizer and chat template over the fused dir; do the same if you fuse by hand.
+- **Resume.** `mlx_lm lora --resume-adapter-file` restores weights only: Adam moments restart at
+  zero, the LR schedule restarts at step 0 and the data order repeats. `--resume` changes the seed
+  to avoid replaying batches; the optimizer state is still lost.
+- **Memory.** Read `phys_footprint`, not RSS: MLX buffers barely show in RSS.
 - **Truncation.** mlx-lm cuts long examples from the end, which removes the target JSON.
 - **Merge, then quantize.** Quantizing the merged model measures the model you ship. A quantized
   base plus a separate F16 adapter is a different model; do not compare the two as one variant.
