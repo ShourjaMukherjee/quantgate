@@ -44,8 +44,16 @@ Surprises, failures and decisions from real runs. M3, 16 GB.
 - 2026-12-24: Unpack with gguf-py's `quants.dequantize`. Relative error against the 16-bit weights: Q2_K layers (attn_q, attn_k, ffn_up, ffn_gate) 0.28 to 0.29, Q3_K layers (attn_v, attn_output, ffn_down) 0.15 to 0.16, Q6_K embeddings 0.018. The GGUF reader pads some tensors with leading 1-dims; first run died on that.
 - 2026-12-24: Training: all 28 layers, rank 8, batch 1, 400 steps, 35 min, peak footprint 6.4 GB, free memory down to 22%. Valid loss 0.043 (step 1), 0.061, 0.025, 0.007, 0.007. Start loss 0.043 says the unpacked model is a damaged copy of the fine-tune, not garbage (16-bit: 0.003, base: 0.666).
 - 2026-12-24: Q2_K + adapter on the 200 notes: 38.5% exact (35.0% without), field accuracy 94.2% (92.0%), critical errors 46.0% (28.5%). Gate: BLOCK.
-- 2026-12-24: Why so little: it fixed temperature (49 -> 16 wrong), vasopressor (42 -> 5), diagnoses (15 -> 4), other vitals (21 -> 0), and broke medications (47 -> 82) and sex (0 -> 11). The broken ones are test-only phrasings: route-first orders ("IV ceftriaxone 2 g") are in 114 of 200 test notes and 0 of 1500 train notes; "MICU admit: F, 64 yrs" is in 22 and 0. Output: name "iv ceftriaxone". The 16-bit model reads these fine.
+- 2026-12-24: Why so little: it fixed temperature (49 -> 16 wrong), vasopressor (42 -> 5), diagnoses (15 -> 4), other vitals (21 -> 0), and broke medications (47 -> 82) and sex (0 -> 11). The broken ones are test-only phrasings: route-first orders ("IV ceftriaxone 2 g") are in 117 of 200 test notes (first count was 114, the pattern missed brand names) and 0 of 1500 train notes; "MICU admit: F, 64 yrs" is in 22 and 0. Output: name "iv ceftriaxone". The 16-bit model reads these fine.
 - 2026-12-24: Slices moved in both directions: abbreviation 0.0% -> 26.3%, long_input 26.3% -> 50.0%, negation 37.8% -> 51.4%, plain 48.6% -> 35.1%.
 - 2026-12-24: Not over-training. On test notes 201 to 300 (not used before): step 50 8%, step 150 27%, step 400 33%, no adapter 32%.
 - 2026-12-24: Not checked: the same notes through MLX with the unpacked weights, to prove MLX and llama.cpp agree number for number. The fixed fields say the adapter does work in llama.cpp.
 - 2026-12-24: I broke a run with a stray `head -c 0` in an `&&` chain. 4 minutes lost.
+
+## Checks on the stored results (no model run)
+
+- 2026-12-26: The gate only compares each variant with F16. Compared the small ones with each other, same 200 notes, paired (`scripts/ablate_stored.py`). Repair LoRA vs no adapter: fixed 44, broke 37, +3.5 points, CI [-5.5, +12.5], p=0.51. Not a difference. It changed 81 notes to move the score by 7.
+- 2026-12-26: IQ3_XXS vs Q2_K (both imatrix): +9.0 [+1.5, +16.5], p=0.02. Domain vs generic imatrix on Q2_K: +12.5 [+6.5, +19.0], p=0.0002. Both real.
+- 2026-12-26: Q3_K_M vs IQ3_XXS: +5.5 [-2.0, +12.5], p=0.18. Q3_K_M with vs without imatrix: +7.5 [+0.5, +14.5], p=0.06. 200 notes can't settle either.
+- 2026-12-26: Split the notes by phrasing. 128 of 200 have a route-first order or the "MICU admit" header (neither is in train), 72 have neither. Exact match on the 72: F16 75.0%, Q2_K 37.5%, with repair 62.5%. On the 128: 71.1%, 33.6%, 25.0%. Medications right on the 128: 95.3%, 74.2%, 39.8%. Critical errors with repair: 16.7% on the 72, 62.5% on the 128.
+- 2026-12-26: So the repair works on seen phrasings (37.5% -> 62.5%, still 12 points under F16) and hurts on unseen ones. The 72/128 split was chosen after seeing the errors, so treat it as an explanation, not a clean test.

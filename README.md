@@ -100,7 +100,7 @@ It did fix a lot. Notes with a wrong field, out of 200:
 | sex | 0 | **11** | 0 |
 
 The medications are the problem. My test notes use phrasings the training notes never
-have: "IV ceftriaxone 2 g" (route first) is in 114 of 200 test notes and 0 of 1500
+have: "IV ceftriaxone 2 g" (route first) is in 117 of 200 test notes and 0 of 1500
 training notes. The 16-bit model handles that fine, because the base model already knows
 how to read it. The repaired 2-bit model writes the drug name as "iv ceftriaxone".
 
@@ -108,6 +108,16 @@ I think that's the real cost of 2-bit. The rounding wipes out the general knowle
 a LoRA trained on my data only teaches back what my data shows. So it's good on phrasings
 it has seen and worse on new ones. Validation loss looked great (0.007), because the
 validation notes share their phrasings with train.
+
+Splitting the 200 notes by that makes it obvious (exact match):
+
+| notes | n | F16 | Q2_K + imatrix | + repair LoRA |
+|---|---|---|---|---|
+| only phrasings seen in training | 72 | 75.0% | 37.5% | 62.5% |
+| at least one unseen phrasing | 128 | 71.1% | 33.6% | 25.0% |
+
+So the adapter does repair 2-bit, most of the way, on text that looks like its training
+data. On anything else it makes things worse, and the average hides both.
 
 I also checked whether I had just trained too long. No: on 100 other test notes, the
 adapter at step 50 got 8%, step 150 got 27%, step 400 got 33%, and no adapter got 32%.
@@ -169,6 +179,7 @@ uv run python -m quantgate.cli report
 | `scripts/` | Fine-tune, calibration text, GGUF export, memory sampler |
 | `scripts/gguf_to_mlx.py` | Unpack a quantized GGUF to float weights MLX can train on |
 | `scripts/mlx_lora_to_gguf.py` | MLX adapter -> GGUF adapter for `llama-server --lora` |
+| `scripts/ablate_stored.py` | paired tests between variants and the seen/unseen split, from stored results |
 
 ## Might try next
 
