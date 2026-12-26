@@ -1,4 +1,4 @@
-# Quantization in four pictures
+# Quantization in pictures
 
 Notes to myself, because I keep forgetting the core idea. All pictures are drawn from this
 project's real weights by `scripts/make_figures.py`.
@@ -60,6 +60,17 @@ importance matrix (smarter choice of ruler, same file size) brings 2-bit back to
 
 llama.cpp's Q2_K keeps the word table at 6 bits and some layers at 3. Only 37% of the file
 is really 2-bit, and the whole thing averages 3.6 bits per weight.
+
+## Which part minds the most
+
+![one part at 2-bit, the rest at 4-bit](img/ablation.png)
+
+Keep everything at 4 bits, push one part down to 2. The small attention v/output part
+loses the most per MB saved. The word table loses the least.
+
+So I gave the word table fewer bits and the fragile parts more, at the same file size:
+
+![same size, different recipe](img/mix.png)
 
 ## Speed
 

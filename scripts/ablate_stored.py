@@ -20,6 +20,11 @@ PAIRS = [
     ("ft-q2_k-imat-generic", "ft-q2_k-imat-domain"),
     ("ft-iq3_xxs-imat-domain", "ft-q3_k_m"),
     ("ft-q3_k_m", "ft-q3_k_m-imat-domain"),
+    ("ft-q2_k-imat-domain", "ablation/mix-a"),
+    ("ft-iq3_xxs-imat-domain", "ablation/mix-a"),
+    ("ablation/mix-a", "ft-q3_k_m-imat-domain"),
+    ("ablation/mix-b", "ablation/mix-a"),
+    ("ft-q2_k-imat-domain", "ablation/nogram-q2_k-imat-domain"),
 ]
 # Phrasings the test generator has and the training generator does not.
 UNSEEN = {

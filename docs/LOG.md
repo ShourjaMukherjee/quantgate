@@ -57,3 +57,18 @@ Surprises, failures and decisions from real runs. M3, 16 GB.
 - 2026-12-26: Q3_K_M vs IQ3_XXS: +5.5 [-2.0, +12.5], p=0.18. Q3_K_M with vs without imatrix: +7.5 [+0.5, +14.5], p=0.06. 200 notes can't settle either.
 - 2026-12-26: Split the notes by phrasing. 128 of 200 have a route-first order or the "MICU admit" header (neither is in train), 72 have neither. Exact match on the 72: F16 75.0%, Q2_K 37.5%, with repair 62.5%. On the 128: 71.1%, 33.6%, 25.0%. Medications right on the 128: 95.3%, 74.2%, 39.8%. Critical errors with repair: 16.7% on the 72, 62.5% on the 128.
 - 2026-12-26: So the repair works on seen phrasings (37.5% -> 62.5%, still 12 points under F16) and hurts on unseen ones. The 72/128 split was chosen after seeing the errors, so treat it as an explanation, not a clean test.
+
+## Which part breaks, and a better recipe at the same size
+
+- 2026-12-26: Everything Q4_K_M with the domain imatrix, one tensor kind forced to Q2_K, 200 notes. Control (nothing forced) 71.0%. attn_q+attn_k 65.0% (saves 41 MB). token_embd 62.5% (153 MB). attn_v+attn_output 57.5% (49 MB). ffn_down 55.0% (128 MB). ffn_up+ffn_gate 52.0% (165 MB).
+- 2026-12-26: Points lost per 100 MB saved: token_embd 6, ffn_up/gate 12, ffn_down 13, attn_q/k 15, attn_v/output 29. Stock Q2_K spends 243 of 736 MiB on a Q6_K word table.
+- 2026-12-26: Mix A: token_embd Q3_K, attn_v/attn_output Q4_K, the rest Q3_K. 728 MiB (stock Q2_K: 736). 54.0% exact, critical errors 11.0%. Against Q2_K + imatrix: fixed 52, broke 14, +19.0 [+11.0, +26.5], p=3e-6. Against IQ3_XXS: +10.0 [+2.5, +17.5], p=0.012. Against Q3_K_M + imatrix (0.94 GB): -3.0 [-7.5, +1.5], p=0.26.
+- 2026-12-26: Mix B: token_embd Q2_K, all attention Q4_K, MLP Q3_K. 720 MiB. 32.5%. The word table at 2-bit cost 8.5 points with 4-bit layers and far more with 3-bit layers. Not additive.
+- 2026-12-26: The recipe was picked from runs on the test notes, so: mix A on test notes 201 to 300 (the ones kept aside for the adapter check) gets 56%, Q2_K + imatrix got 32% there. Fixed 27, broke 3.
+- 2026-12-26: Only two recipes tried, by hand, per tensor kind. No per-layer search.
+- 2026-12-26: First launch of the six runs did nothing: `"${EXTRA[@]}"` with EXTRA unset passes one empty argument in zsh and the runner refused it. 4 minutes lost.
+
+## Grammar off
+
+- 2026-12-26: Same notes, no JSON schema sent. Q4_K_M: 100% valid JSON, 99.5% schema-valid, 72.0% exact (same as with grammar). Q2_K + imatrix: 94.0% valid, 72.5% schema-valid, 34.0% exact (35.0% with). Plain Q2_K: 0% valid, every output runs to the token limit, 3231 s for 200 notes.
+- 2026-12-26: Used Q4_K_M as the healthy model here, not F16, to keep the laptop usable. They differ by one note with the grammar on.

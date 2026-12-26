@@ -146,6 +146,51 @@ def fig_score():
     fig.savefig(OUT / "score.png", dpi=160)
 
 
+def fig_ablation():
+    """One part at 2-bit, the rest at 4-bit."""
+    rows = [
+        ("nothing\n(all 4-bit)", "q4-control"),
+        ("attention\nq, k", "q4-attn_qk-q2"),
+        ("word table", "q4-embd-q2"),
+        ("attention\nv, out", "q4-attn_vo-q2"),
+        ("MLP\ndown", "q4-ffn_down-q2"),
+        ("MLP\nup, gate", "q4-ffn_upgate-q2"),
+    ]
+    runs = [json.loads(Path(f"results/ablation/{v}/scores.json").read_text()) for _, v in rows]
+    scores = [100 * r["overall"]["exact_match"] for r in runs]
+    saved = [(runs[0]["model_bytes"] - r["model_bytes"]) / 1e6 for r in runs]
+    fig, ax = plt.subplots(figsize=(9, 4.2))
+    bars = ax.bar([r[0] for r in rows], scores, color=[BLUE] + [RED] * 5)
+    labels = [f"{s:.1f}%" + (f"\nsaves {m:.0f} MB" if m else "") for s, m in zip(scores, saved)]
+    ax.bar_label(bars, labels=labels, padding=3, fontsize=10)
+    ax.set_ylim(0, 90)
+    ax.set_ylabel("notes fully correct (%)")
+    ax.set_title("Squeeze one part to 2-bit, keep the rest at 4-bit", loc="left")
+    fig.tight_layout()
+    fig.savefig(OUT / "ablation.png", dpi=160)
+
+
+def fig_mix():
+    rows = [
+        ("llama.cpp Q2_K", "ft-q2_k-imat-domain", GREY),
+        ("llama.cpp IQ3_XXS", "ft-iq3_xxs-imat-domain", GREY),
+        ("my mix", "ablation/mix-a", BLUE),
+    ]
+    runs = [json.loads(Path(f"results/{v}/scores.json").read_text()) for _, v, _ in rows]
+    scores = [100 * r["overall"]["exact_match"] for r in runs]
+    fig, ax = plt.subplots(figsize=(7, 4))
+    names = [f"{n}\n{r['model_bytes'] / 1e9:.2f} GB" for (n, _, _), r in zip(rows, runs)]
+    bars = ax.bar(names, scores, color=[r[2] for r in rows])
+    ax.bar_label(bars, fmt="%.1f%%", padding=3)
+    ax.axhline(72.5, color=INK, ls="--", lw=1)
+    ax.text(2.45, 73.5, "16-bit, 3.45 GB", ha="right")
+    ax.set_ylim(0, 85)
+    ax.set_ylabel("notes fully correct (%)")
+    ax.set_title("Same file size, different place for the bits", loc="left")
+    fig.tight_layout()
+    fig.savefig(OUT / "mix.png", dpi=160)
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     f16 = GGUFReader(GGUF / "qwen3-1.7b-f16.gguf")
@@ -159,6 +204,8 @@ def main():
             print(f"  {w:+.5f} -> code {c:2d} -> {r:+.5f}")
     print(fig_error(weights[:2_000_000]))
     fig_score()
+    fig_ablation()
+    fig_mix()
     print(fig_bits(GGUFReader(GGUF / "qwen3-1.7b-q2_k-imat-domain.gguf")))
 
 
