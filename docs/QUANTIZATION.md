@@ -24,7 +24,7 @@ the slot number.
 
     weight ≈ offset + scale × slot number
 
-The same six weights from the picture:
+Five of the weights from the picture:
 
 | real weight | 4-bit slot | stored as | 2-bit slot | stored as |
 |---|---|---|---|---|
